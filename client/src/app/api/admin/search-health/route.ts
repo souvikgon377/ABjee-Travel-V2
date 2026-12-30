@@ -1,34 +1,23 @@
-import { ok } from '@/lib/server/http';
+import { NextRequest } from 'next/server';
+import { authenticateRequest, AuthError, requireAdmin } from '@/lib/server/auth';
+import { checkAdminRateLimit } from '@/lib/server/rateLimiter';
+import { fail, ok } from '@/lib/server/http';
 import { getRedis } from '@/lib/server/redis';
 
 export const runtime = 'nodejs';
 
 /**
- * Triggers a rebuild with cooldown and backoff protection.
- */
-async function triggerSafeRebuild(redis: NonNullable<ReturnType<typeof getRedis>>, reason: string) {
-  const lastTs = await redis.get<string>('rebuild:last_ts').catch(() => null);
-  const failCount = await redis.get<number>('rebuild:fail_count').catch(() => 0) || 0;
-  const backoff = Math.min(60000, failCount * 10000);
-
-  const redisTime = await redis.time().catch(() => [Math.floor(Date.now() / 1000), 0]);
-  const nowMs = redisTime[0] * 1000;
-
-  if (lastTs && nowMs - Number(lastTs) < (30000 + backoff)) return;
-
-  const locked = await redis.set('lock:full_reindex', '1', { nx: true, ex: 60 }).catch(() => null);
-  if (locked) {
-    console.info(`[SearchHealth] Auto-healing trigger (reason: ${reason})`);
-    const { refreshCacheInBackground } = await import('@/lib/server/sharedPlacesCache');
-    void refreshCacheInBackground(true, reason);
-  }
-}
-
-/**
  * Admin Search Health Check
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const user = await authenticateRequest(req);
+    requireAdmin(user);
+    const rate = await checkAdminRateLimit(String(user.id));
+    if (!rate.success) {
+      return fail('Too many requests. Please wait.', 429);
+    }
+
     const redis = getRedis();
     if (!redis) {
       return ok({ status: 'degraded', mode: 'snapshot', confidence: 'degraded', reason: 'Redis Offline' });
@@ -72,7 +61,8 @@ export async function GET() {
       timestamp: Date.now()
     });
   } catch (err: any) {
+    if (err instanceof AuthError) return fail(err.message, err.status);
     console.error('[SearchHealth] CRITICAL ERROR:', err);
-    return ok({ status: 'degraded', cause: 'exception', reason: err.message, mode: 'snapshot', confidence: 'degraded' });
+    return ok({ status: 'degraded', cause: 'exception', mode: 'snapshot', confidence: 'degraded' });
   }
 }

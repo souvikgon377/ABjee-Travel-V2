@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import { authorizedFetch } from '@/lib/authFetch';
 import {
   Heart, MessageCircle, Share2, MapPin, Calendar, Clock, DollarSign,
   Users, X, ChevronDown, Search, Upload, Play, Copy, Check, Send,
@@ -1442,7 +1443,7 @@ function SubmitStoryForm({
         const fd = new FormData();
         fd.append('file', file);
         fd.append('folder', 'trip-stories');
-        const res = await fetch('/api/upload', { method: 'POST', body: fd });
+        const res = await authorizedFetch('/api/upload', { method: 'POST', body: fd });
         if (res.ok) {
           const data = await res.json();
           photos.push({ url: data.url, publicId: data.key, caption: '' });
@@ -1842,7 +1843,7 @@ export default function TripStoriesPage() {
   const handleDeleteStory = useCallback(async (storyId: string) => {
     setStories(prev => prev.filter(s => s.id !== storyId));
     if (!storyId.startsWith('sample-')) {
-      const response = await fetch(`/api/trip-stories?id=${storyId}`, {
+      const response = await authorizedFetch(`/api/trip-stories?id=${storyId}`, {
         method: 'DELETE',
       });
       if (!response.ok) {
@@ -1859,7 +1860,7 @@ export default function TripStoriesPage() {
     setStories(prev => prev.map(s => s.id === storyId ? updated : s));
     if (selectedStory?.id === storyId) setSelectedStory(updated);
     if (!storyId.startsWith('sample-')) {
-      const response = await fetch(`/api/trip-stories?id=${storyId}`, {
+      const response = await authorizedFetch(`/api/trip-stories?id=${storyId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1890,7 +1891,7 @@ export default function TripStoriesPage() {
   };
 
   const handleSubmitStory = async (data: Partial<TripStory>) => {
-    const response = await fetch('/api/trip-stories', {
+    const response = await authorizedFetch('/api/trip-stories', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

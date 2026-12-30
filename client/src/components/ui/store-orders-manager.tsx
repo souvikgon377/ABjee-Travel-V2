@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { RefreshCw, Search, Package, MapPin, Phone, Mail, CheckCircle2, AlertCircle, ShoppingBag, Truck, Check, X, Trash2 } from 'lucide-react';
+import { RefreshCw, Search, Package, MapPin, Phone, Mail, CheckCircle2, AlertCircle, Trash2 } from 'lucide-react';
 import { auth } from '@/lib/firebase';
 import { modernConfirm } from '@/lib/modernDialog';
 

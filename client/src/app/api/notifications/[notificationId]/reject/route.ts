@@ -25,7 +25,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ notifi
     } | undefined;
     const currentUserId = user.firebaseUid || user.id;
 
-    if (data?.toUserId && data.toUserId !== currentUserId) {
+    if (!data?.toUserId || data.toUserId !== currentUserId) {
       return fail('Not authorized to update this invitation', 403);
     }
 

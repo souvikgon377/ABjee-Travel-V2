@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { authorizedFetch } from '@/lib/authFetch';
 import {
   DEFAULT_ABOUT_PAGE_CONTENT,
   loadAboutPageContent,
@@ -247,7 +248,7 @@ export function AboutPageEditor() {
     formData.append('file', file);
     formData.append('folder', folder);
 
-    const response = await fetch('/api/upload', {
+    const response = await authorizedFetch('/api/upload', {
       method: 'POST',
       body: formData,
     });

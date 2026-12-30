@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   Cuboid,
   ExternalLink,
-  Mail,
   Minus,
   Plus,
   Ruler,

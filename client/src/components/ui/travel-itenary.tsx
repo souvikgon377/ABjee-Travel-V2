@@ -6,6 +6,8 @@ import { Upload, Trash2, Plus, X, Save, AlertCircle, CheckCircle, Edit2, Loader,
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
+import { authorizedFetch } from '@/lib/authFetch';
+import { readXlsxRows } from '@/lib/readXlsxRows';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { modernConfirm } from '@/lib/modernDialog';
@@ -393,7 +395,7 @@ export default function AdminTravelItenary({ externalSearchQuery }: AdminTravelI
 				success: null,
 			}));
 
-			const res = await fetch(`/api/travel/${id}`, { method: 'DELETE' });
+			const res = await authorizedFetch(`/api/travel/${id}`, { method: 'DELETE' });
 			if (!res.ok) {
 				const errorBody = await res.json().catch(() => ({} as { message?: string }));
 				throw new Error(errorBody.message || 'Failed to delete itinerary');
@@ -456,7 +458,7 @@ export default function AdminTravelItenary({ externalSearchQuery }: AdminTravelI
 				success: null,
 			}));
 
-			const res = await fetch('/api/travel?all=true', { method: 'DELETE' });
+			const res = await authorizedFetch('/api/travel?all=true', { method: 'DELETE' });
 			if (!res.ok) {
 				const errorBody = await res.json().catch(() => ({} as { message?: string }));
 				throw new Error(errorBody.message || 'Failed to delete all itineraries');
@@ -745,7 +747,7 @@ export default function AdminTravelItenary({ externalSearchQuery }: AdminTravelI
 				formData.append('file', form.imageFiles[i]);
 				formData.append('folder', 'travel-content/images');
 
-				const res = await fetch('/api/upload', {
+				const res = await authorizedFetch('/api/upload', {
 					method: 'POST',
 					body: formData,
 				});
@@ -768,7 +770,7 @@ export default function AdminTravelItenary({ externalSearchQuery }: AdminTravelI
 				formData.append('file', form.videoFiles[i]);
 				formData.append('folder', 'travel-content/videos');
 
-				const res = await fetch('/api/upload', {
+				const res = await authorizedFetch('/api/upload', {
 					method: 'POST',
 					body: formData,
 				});
@@ -791,7 +793,7 @@ export default function AdminTravelItenary({ externalSearchQuery }: AdminTravelI
 				formData.append('file', form.mapFile);
 				formData.append('folder', 'travel-content/maps');
 
-				const res = await fetch('/api/upload', {
+				const res = await authorizedFetch('/api/upload', {
 					method: 'POST',
 					body: formData,
 				});
@@ -830,7 +832,7 @@ export default function AdminTravelItenary({ externalSearchQuery }: AdminTravelI
 			const method = form.id ? 'PUT' : 'POST';
 			const url = form.id ? `/api/travel/${form.id}` : '/api/travel';
 
-			const res = await fetch(url, {
+			const res = await authorizedFetch(url, {
 				method,
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify(travelData),
@@ -1188,23 +1190,12 @@ export default function AdminTravelItenary({ externalSearchQuery }: AdminTravelI
 	};
 
 	const readSpreadsheetRows = async (file: File): Promise<string[][]> => {
+		const lowerName = file.name.toLowerCase();
+		if (lowerName.endsWith('.xls') && !lowerName.endsWith('.xlsx')) {
+			throw new Error('Legacy .xls files are not supported for security reasons. Please save the file as .xlsx or .csv and try again.');
+		}
 		const arrayBuffer = await file.arrayBuffer();
-		const xlsx = await import('xlsx');
-		const workbook = xlsx.read(arrayBuffer, { type: 'array' });
-		const firstSheetName = workbook.SheetNames[0];
-		if (!firstSheetName) return [];
-
-		const sheet = workbook.Sheets[firstSheetName];
-		const rows = xlsx.utils.sheet_to_json<(string | number | boolean | Date | null)[]>(sheet, {
-			header: 1,
-			raw: false,
-			defval: '',
-			blankrows: false,
-		});
-
-		return rows
-			.map((row) => row.map((cell) => String(cell ?? '').trim()))
-			.filter((row) => row.some((cell) => cell.length > 0));
+		return readXlsxRows(arrayBuffer);
 	};
 
 	const parseListField = (value: string) => {
@@ -1458,7 +1449,7 @@ export default function AdminTravelItenary({ externalSearchQuery }: AdminTravelI
 					generatedBy: data.generatedby === 'gemini' ? 'gemini' : 'system',
 				};
 
-				const response = await fetch('/api/travel', {
+				const response = await authorizedFetch('/api/travel', {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
 					body: JSON.stringify(payload),
@@ -1704,7 +1695,7 @@ export default function AdminTravelItenary({ externalSearchQuery }: AdminTravelI
 								<input
 									ref={csvInputRef}
 									type="file"
-									accept=".csv,text/csv,.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+									accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 									onChange={handleCsvFileChange}
 									disabled={csvImporting}
 									className="hidden"

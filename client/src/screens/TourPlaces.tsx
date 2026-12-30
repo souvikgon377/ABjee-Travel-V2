@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
+import { authorizedFetch } from "@/lib/authFetch";
 import {
   Search,
   X,
@@ -93,7 +94,7 @@ async function uploadVideoToR2(file: File): Promise<{ url: string; key: string }
   formData.append("file", file);
   formData.append("folder", "tourist-places/reviews/videos");
 
-  const response = await fetch("/api/upload", {
+  const response = await authorizedFetch("/api/upload", {
     method: "POST",
     body: formData,
   });

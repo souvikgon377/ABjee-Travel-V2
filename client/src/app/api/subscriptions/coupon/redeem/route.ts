@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { authenticateRequest, AuthError, invalidateUserProfileCache } from '@/lib/server/auth';
 import { fail, ok } from '@/lib/server/http';
+import { escapeHtml } from '@/lib/server/htmlEscape';
 import { subscriptionService } from '@/services/subscriptionService';
 import { userService } from '@/services/userService';
 import {
@@ -140,15 +141,15 @@ export async function POST(req: NextRequest) {
       const emailText = `Hello ${recipientName},\n\nThank you for subscribing to our ${planName} plan (${interval})!\n\nYour payment has been successfully processed using coupon: ${couponPricing.promoCode}.\n\nSubscription Details:\n- Plan: ${planName}\n- Term: ${interval.toUpperCase()}\n- Amount Paid: ₹0 (100% coupon discount)\n- Start Date: ${startStr}\n- End Date: ${endStr}\n\nEnjoy planning your trips with ABjee Travel!\n\nRegards,\nABjee Travel Team`;
       const emailHtml = `<div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; padding: 20px; border-radius: 8px;">
         <h2 style="color: #10b981; margin-top: 0;">Subscription Activated</h2>
-        <p>Hello ${recipientName},</p>
-        <p>Thank you for subscribing to our <strong>${planName}</strong> plan (<strong>${interval.toUpperCase()}</strong>)! Your payment has been successfully processed using coupon: <strong>${couponPricing.promoCode}</strong>.</p>
+        <p>Hello ${escapeHtml(recipientName)},</p>
+        <p>Thank you for subscribing to our <strong>${escapeHtml(planName)}</strong> plan (<strong>${escapeHtml(interval.toUpperCase())}</strong>)! Your payment has been successfully processed using coupon: <strong>${escapeHtml(couponPricing.promoCode)}</strong>.</p>
         <div style="background-color: #f0fdf4; border-left: 4px solid #10b981; padding: 12px; margin: 16px 0; border-radius: 4px;">
           <strong>Subscription Details:</strong><br />
-          Plan: ${planName}<br />
-          Term: ${interval.toUpperCase()}<br />
+          Plan: ${escapeHtml(planName)}<br />
+          Term: ${escapeHtml(interval.toUpperCase())}<br />
           Amount Paid: ₹0 (100% coupon discount)<br />
-          Start Date: ${startStr}<br />
-          End Date: ${endStr}
+          Start Date: ${escapeHtml(startStr)}<br />
+          End Date: ${escapeHtml(endStr)}
         </div>
         <p>Enjoy planning your trips and exploring with ABjee Travel!</p>
         <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 20px 0;" />

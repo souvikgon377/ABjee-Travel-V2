@@ -110,16 +110,12 @@ const splitEnvEmails = (value?: string) =>
 
 const FALLBACK_OWNER_EMAILS = new Set([
   ...splitEnvEmails(process.env.OWNER_EMAILS),
-  ...splitEnvEmails(process.env.NEXT_PUBLIC_OWNER_EMAILS),
   ...splitEnvEmails(process.env.OWNER_EMAIL),
-  ...splitEnvEmails(process.env.NEXT_PUBLIC_OWNER_EMAIL),
 ]);
 
 const FALLBACK_ADMIN_EMAILS = new Set([
   ...splitEnvEmails(process.env.ADMIN_EMAILS),
-  ...splitEnvEmails(process.env.NEXT_PUBLIC_ADMIN_EMAILS),
   ...splitEnvEmails(process.env.ADMIN_EMAIL),
-  ...splitEnvEmails(process.env.NEXT_PUBLIC_ADMIN_EMAIL),
   ...FALLBACK_OWNER_EMAILS,
 ]);
 
@@ -310,25 +306,8 @@ export const authenticateRequest = async (req: NextRequest) => {
       throw error;
     }
 
-    const displayName = decoded.name || "";
-    const nameParts = displayName.split(" ");
-    user = {
-      id: decoded.uid,
-      firebaseUid: decoded.uid,
-      email: decoded.email || "",
-      emailVerified: !!decoded.email_verified,
-      displayName,
-      firstName: nameParts[0] || "",
-      lastName: nameParts.slice(1).join(" ") || "",
-      username: decoded.email?.split("@")[0] || "",
-      avatar: decoded.picture || "",
-      photoURL: decoded.picture || "",
-      profileImage: decoded.picture || "",
-      profilePicture: decoded.picture || "",
-      role: tokenRole || getCachedRole(decoded.uid, decoded.email) || fallbackRole || "user",
-      isActive: true,
-      _degradedAuth: true,
-    };
+    // Fail closed rather than granting active access when account status cannot be verified.
+    throw new AuthError("Authentication service temporarily unavailable. Please try again.", 503);
   }
 
   if (!user?.isActive) {

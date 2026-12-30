@@ -6,6 +6,7 @@
  */
 
 import type { MessageAttachment } from './chatService';
+import { authorizedFetch } from './authFetch';
 
 // ==================== INTERFACES ====================
 
@@ -528,7 +529,7 @@ export async function uploadFileToR2(
   
   try {
     // Upload to server endpoint which handles R2 upload
-    const response = await fetch('/api/upload', {
+    const response = await authorizedFetch('/api/upload', {
       method: 'POST',
       body: formData,
     });

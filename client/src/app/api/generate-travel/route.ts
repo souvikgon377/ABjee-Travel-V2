@@ -1,4 +1,6 @@
 import { NextRequest } from "next/server";
+import { authenticateRequest, AuthError } from "@/lib/server/auth";
+import { checkRateLimit } from "@/lib/server/rateLimiter";
 import { fail, ok } from "@/lib/server/http";
 
 export const runtime = "nodejs";
@@ -89,14 +91,20 @@ function extractJsonContent(rawText: string): string {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as TravelRequestBody;
-    const place = body.place?.trim();
-    const country = body.country?.trim();
-    const interest = body.interest?.trim() || "";
-    const duration = body.duration?.trim() || "";
-    const budget = body.budget?.trim() || "";
-    const travelStyle = body.travelStyle?.trim() || "";
-    const travelers = body.travelers?.trim() || "";
+    const user = await authenticateRequest(req);
+    const rate = await checkRateLimit(`generate-travel:${user.firebaseUid || user.id}`, 10, 60);
+    if (!rate.success) {
+      return fail("Too many generation requests. Please wait a minute.", 429);
+    }
+
+    const body = (await req.json().catch(() => ({}))) as TravelRequestBody;
+    const place = String(body.place || "").trim().slice(0, 120);
+    const country = String(body.country || "").trim().slice(0, 80);
+    const interest = String(body.interest || "").trim().slice(0, 200);
+    const duration = String(body.duration || "").trim().slice(0, 60);
+    const budget = String(body.budget || "").trim().slice(0, 60);
+    const travelStyle = String(body.travelStyle || "").trim().slice(0, 80);
+    const travelers = String(body.travelers || "").trim().slice(0, 60);
     const type = body.type;
 
     if (!place || !country) {
@@ -171,6 +179,9 @@ export async function POST(req: NextRequest) {
       structured,
     });
   } catch (error) {
+    if (error instanceof AuthError) {
+      return fail(error.message, error.status);
+    }
     const message = error instanceof Error ? error.message : "Unexpected server error";
     return fail(message, 500);
   }

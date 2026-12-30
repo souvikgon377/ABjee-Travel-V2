@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { authenticateRequest, AuthError, requireAdmin } from "@/lib/server/auth";
-import { fail, ok, withCacheHeaders } from "@/lib/server/http";
+import { fail, ok } from "@/lib/server/http";
 import { adminDb } from "@/lib/server/firebaseAdminFirestore";
 import { getAdminRtdb } from "@/lib/server/firebaseAdminRtdb";
 import { hybridGet } from "@/lib/server/hybridCache";
@@ -84,7 +84,8 @@ export async function GET(req: NextRequest) {
     );
 
     const res = ok(data);
-    return withCacheHeaders(res, 60, 300);
+    res.headers.set("Cache-Control", "private, no-store");
+    return res;
   } catch (error: unknown) {
     if (error instanceof AuthError) return fail(error.message, error.status);
     const message = error instanceof Error ? error.message : "Failed to load stats";

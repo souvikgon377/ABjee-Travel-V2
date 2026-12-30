@@ -14,6 +14,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ requ
 
     if (!request) return fail("Travel partner request not found", 404);
 
+    const isOwner = request.requester === user.id || request.requester === user.firebaseUid;
+    const isAdmin = user.role === "admin" || user.role === "owner";
+
+    if (request.isPublic === false && !isOwner && !isAdmin) {
+      return fail("Not authorized to view this travel partner request", 403);
+    }
+
     travelPartnerRequestService.incrementViews(request.id).catch(() => {});
 
     let requester = null;
@@ -33,13 +40,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ requ
     }
 
     const userResponse = (request.responses || []).find((response: any) => response.user === user.id);
+    const { responses: allResponses, ...safeRequest } = request;
 
     return ok({
       request: {
-        ...request,
+        ...safeRequest,
+        ...(isOwner || isAdmin ? { responses: allResponses || [] } : {}),
         requester,
         views: (request.views || 0) + 1,
-        isOwner: request.requester === user.id,
+        isOwner,
         hasResponded: !!userResponse,
         userResponse,
       },

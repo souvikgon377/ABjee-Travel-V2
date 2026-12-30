@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { authenticateRequest, AuthError, invalidateUserProfileCache, requireAdmin } from '@/lib/server/auth';
+import { checkAdminRateLimit } from '@/lib/server/rateLimiter';
 import { fail, ok } from '@/lib/server/http';
 import { adminDb } from '@/lib/server/firebaseAdminFirestore';
 import { createDefaultWalletState, normalizeWalletState } from '@/lib/server/rebateWallet';
@@ -10,6 +11,8 @@ export async function POST(req: NextRequest) {
   try {
     const currentUser = await authenticateRequest(req);
     requireAdmin(currentUser);
+    const rate = await checkAdminRateLimit(String(currentUser.id));
+    if (!rate.success) return fail('Too many requests. Please wait.', 429);
 
     const userId = decodeURIComponent(req.nextUrl.pathname.split('/').pop() || '').trim();
     const body = await req.json() as Record<string, unknown>;

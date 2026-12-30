@@ -6,6 +6,7 @@ import { Box, ImagePlus, Plus, Save, Trash2, Upload, Pencil, X } from 'lucide-re
 import { firestoreDb } from '@/lib/firebaseFirestore';
 import { compressImageFile } from '@/lib/r2FileUpload';
 import { modernConfirm } from '@/lib/modernDialog';
+import { authorizedFetch } from '@/lib/authFetch';
 import type { AbjeeStoreItem, AbjeeStoreItemForm } from '@/types/abjeeStore';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -44,7 +45,7 @@ async function uploadStoreAsset(file: File, folder: string): Promise<{ url: stri
   form.append('file', file);
   form.append('folder', folder);
 
-  const response = await fetch('/api/upload', {
+  const response = await authorizedFetch('/api/upload', {
     method: 'POST',
     body: form,
   });

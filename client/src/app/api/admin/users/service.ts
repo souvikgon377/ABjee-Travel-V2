@@ -54,11 +54,16 @@ export async function POST(req: NextRequest) {
   try {
     const currentUser = await authenticateRequest(req);
     requireAdmin(currentUser);
+    const rateLimit = await checkAdminRateLimit(currentUser.id);
+    if (!rateLimit.success) return fail("Too many requests. Please wait.", 429);
 
     const body = await req.json() as Record<string, unknown>;
     const { email, displayName, role = "user", city, phoneNumber, country } = body;
 
     if (!email || !displayName) return fail("Email and display name are required", 400);
+    if (!["user", "moderator", "admin"].includes(String(role))) {
+      return fail("Invalid role", 400);
+    }
 
     const existing = await userService.findByEmail(String(email));
     if (existing) return fail("User with this email already exists", 400);

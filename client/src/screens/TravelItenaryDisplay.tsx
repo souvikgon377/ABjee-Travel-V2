@@ -4,6 +4,7 @@ import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion';
 import { jsPDF } from 'jspdf';
 import { toPng } from 'html-to-image';
+import { authorizedFetch } from '@/lib/authFetch';
 import {
 	Search,
 	MapPin,
@@ -1750,7 +1751,7 @@ export default function TravelItenaryDisplay() {
 		setGenerationError(null);
 
 		try {
-			const res = await fetch('/api/generate-travel', {
+			const res = await authorizedFetch('/api/generate-travel', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
@@ -1775,7 +1776,7 @@ export default function TravelItenaryDisplay() {
 				structured: data?.data?.structured || data?.structured || null,
 			});
 
-			const saveRes = await fetch('/api/travel', {
+			const saveRes = await authorizedFetch('/api/travel', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({

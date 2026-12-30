@@ -1,7 +1,8 @@
-import { createHmac } from 'crypto';
+import { createHmac, timingSafeEqual } from 'crypto';
 import { NextRequest } from 'next/server';
 import { authenticateRequest, AuthError } from '@/lib/server/auth';
 import { fail, ok } from '@/lib/server/http';
+import { escapeHtml } from '@/lib/server/htmlEscape';
 import { adminDb } from '@/lib/server/firebaseAdminFirestore';
 import { sendEmail } from '@/lib/server/mail';
 
@@ -69,11 +70,13 @@ export async function POST(req: NextRequest) {
       .update(`${razorpayOrderId}|${razorpayPaymentId}`)
       .digest('hex');
 
-    if (expectedSignature !== razorpaySignature) {
-      return fail('Invalid Razorpay signature signature', 400);
+    const expectedBuf = Buffer.from(expectedSignature, 'utf8');
+    const providedBuf = Buffer.from(razorpaySignature, 'utf8');
+    if (expectedBuf.length !== providedBuf.length || !timingSafeEqual(expectedBuf, providedBuf)) {
+      return fail('Invalid Razorpay signature', 400);
     }
 
-    const paymentRes = await fetch(`https://api.razorpay.com/v1/payments/${razorpayPaymentId}`, {
+    const paymentRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpayPaymentId)}`, {
       method: 'GET',
       headers: {
         Authorization: authHeader,
@@ -90,6 +93,13 @@ export async function POST(req: NextRequest) {
     const paymentStatus = String(paymentDetails?.status || '').toLowerCase();
     if (paymentStatus !== 'captured' && paymentStatus !== 'authorized') {
       return fail('Payment not completed', 400);
+    }
+    if (paymentDetails?.order_id && String(paymentDetails.order_id) !== razorpayOrderId) {
+      return fail('Razorpay payment does not match order', 400);
+    }
+    const expectedPaise = Math.round(Number(paymentData.amount || 0) * 100);
+    if (Number.isFinite(Number(paymentDetails?.amount)) && expectedPaise > 0 && Number(paymentDetails.amount) !== expectedPaise) {
+      return fail('Payment amount mismatch', 400);
     }
 
     await paymentDocRef.update({
@@ -119,13 +129,13 @@ export async function POST(req: NextRequest) {
       const emailText = `Hello ${recipientName},\n\nThank you for subscribing to our Advertisement ${plan.toUpperCase()} plan!\n\nYour payment has been successfully verified.\n\nSubscription Details:\n- Plan: ${plan.toUpperCase()}\n- Start Date: ${startStr}\n- End Date: ${endStr}\n\nNote: Your subscription validity period will officially start when your advertisement registration is approved by the admin.\n\nRegards,\nABjee Travel Team`;
       const emailHtml = `<div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; padding: 20px; border-radius: 8px;">
         <h2 style="color: #10b981; margin-top: 0;">Subscription Confirmed</h2>
-        <p>Hello ${recipientName},</p>
-        <p>Thank you for subscribing to our Advertisement <strong>${plan.toUpperCase()}</strong> plan! Your payment has been successfully verified.</p>
+        <p>Hello ${escapeHtml(recipientName)},</p>
+        <p>Thank you for subscribing to our Advertisement <strong>${escapeHtml(plan.toUpperCase())}</strong> plan! Your payment has been successfully verified.</p>
         <div style="background-color: #f0fdf4; border-left: 4px solid #10b981; padding: 12px; margin: 16px 0; border-radius: 4px;">
           <strong>Subscription Details:</strong><br />
-          Plan: ${plan.toUpperCase()}<br />
-          Start Date: ${startStr}<br />
-          End Date: ${endStr}
+          Plan: ${escapeHtml(plan.toUpperCase())}<br />
+          Start Date: ${escapeHtml(startStr)}<br />
+          End Date: ${escapeHtml(endStr)}
         </div>
         <p style="font-size: 13px; color: #64748b;">Note: Your subscription validity period will officially start when your advertisement registration is approved by the admin.</p>
         <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 20px 0;" />

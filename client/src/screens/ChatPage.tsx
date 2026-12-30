@@ -37,6 +37,7 @@ import Header from '@/components/mvpblocks/header-1';
 import Footer4Col from '@/components/mvpblocks/footer-4col';
 import OfferSpotlightPopup from '@/components/ui/offer-spotlight-popup';
 import { BlurInText } from '@/components/ui/blur-in-text';
+import { authorizedFetch } from '@/lib/authFetch';
 
 
 async function uploadVideoToR2(file: File): Promise<{ url: string; key: string }> {
@@ -44,7 +45,7 @@ async function uploadVideoToR2(file: File): Promise<{ url: string; key: string }
   fd.append('file', file);
   fd.append('folder', 'tourist-places/user-videos');
 
-  const res = await fetch('/api/upload', {
+  const res = await authorizedFetch('/api/upload', {
     method: 'POST',
     body: fd
   });
@@ -811,7 +812,7 @@ const ChatRoomsList: React.FC = () => {
 
       // Use server API with Firebase Auth fallback
       try {
-        const response = await fetch('/api/users/batch', {
+        const response = await authorizedFetch('/api/users/batch', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ids: creatorIds }),

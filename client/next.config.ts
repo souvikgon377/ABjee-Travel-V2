@@ -15,12 +15,29 @@ const nextConfig = {
         ? { exclude: ["error", "warn"] }
         : false,
   },
-  typescript: { ignoreBuildErrors: true },
+  typescript: { ignoreBuildErrors: false },
   assetPrefix: useCdnPrefix ? cdnUrl : "",
   crossOrigin: useCdnPrefix ? "anonymous" : undefined,
   turbopack: {},
   experimental: {
     optimizePackageImports: ["lucide-react", "framer-motion"],
+  },
+  async headers() {
+    const securityHeaders = [
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "X-Frame-Options", value: "SAMEORIGIN" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      { key: "Permissions-Policy", value: "camera=(), geolocation=(self), microphone=(self)" },
+      { key: "X-DNS-Prefetch-Control", value: "on" },
+      { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+      { key: "Content-Security-Policy", value: "object-src 'none'; base-uri 'self'; frame-ancestors 'self';" },
+    ];
+    return [
+      {
+        source: "/(.*)",
+        headers: securityHeaders,
+      },
+    ];
   },
   // Redirect legacy /community/room/:roomId paths to the canonical /chat/room/:roomId route.
   // This covers old notification links, bookmarks, and shared invite URLs created before

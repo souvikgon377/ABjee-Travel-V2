@@ -1,9 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
 import { getAdMatchScore } from './ads-strip';
 import type { TouristPlace } from './tourist-places';
 
 describe('AdsStrip Relevance and Location Matching tests', () => {
-  // Mock AdItem type structure locally for testing helper
   type TestAdItem = Parameters<typeof getAdMatchScore>[0];
 
   const mockAds: TestAdItem[] = [
@@ -67,26 +67,22 @@ describe('AdsStrip Relevance and Location Matching tests', () => {
       },
     ];
 
-    // Grand Canyon ad has country 'United States'. It should match.
     const usAdResult = getAdMatchScore(mockAds[1], 'Grand Canyon', places);
-    expect(usAdResult.matched).toBe(true);
-    expect(usAdResult.score).toBeGreaterThan(0);
+    assert.equal(usAdResult.matched, true);
+    assert.ok(usAdResult.score > 0);
 
-    // Darjeeling ad targets 'India, United States, Australia'. It should also match because country matches 'United States'.
     const multiCountryAdResult = getAdMatchScore(mockAds[0], 'Grand Canyon', places);
-    expect(multiCountryAdResult.matched).toBe(true);
-    expect(multiCountryAdResult.score).toBeGreaterThan(0);
+    assert.equal(multiCountryAdResult.matched, true);
+    assert.ok(multiCountryAdResult.score > 0);
 
-    // India only ad should NOT match Grand Canyon
     const indiaAdResult = getAdMatchScore(mockAds[2], 'Grand Canyon', places);
-    expect(indiaAdResult.matched).toBe(false);
+    assert.equal(indiaAdResult.matched, false);
   });
 
   it('should match Grand Canyon to United States targeting ads even when places array is empty (heuristic mapping)', () => {
-    // Grand Canyon ad targets 'United States'. Grand Canyon maps to 'United States' via PLACE_COUNTRY_MAPPING.
     const result = getAdMatchScore(mockAds[1], 'Grand Canyon', []);
-    expect(result.matched).toBe(true);
-    expect(result.score).toBe(27); // matches name (+10), description (+5), area (+8), and heuristic country (+4)
+    assert.equal(result.matched, true);
+    assert.equal(result.score, 27);
   });
 
   it('should match multiple targeted states and areas correctly', () => {
@@ -107,11 +103,9 @@ describe('AdsStrip Relevance and Location Matching tests', () => {
       },
     ];
 
-    // ad_india_sikkim_darjeeling has state 'West Bengal, Sikkim'. It should match place in Sikkim.
     const result = getAdMatchScore(mockAds[0], 'Gangtok', places);
-    expect(result.matched).toBe(true);
-    // Since state matches (Sikkim) but area does not, score should be state level
-    expect(result.score).toBeGreaterThanOrEqual(3);
+    assert.equal(result.matched, true);
+    assert.ok(result.score >= 3);
   });
 
   it('should calculate higher relevance score for specific area matches than country-only matches', () => {
@@ -132,15 +126,12 @@ describe('AdsStrip Relevance and Location Matching tests', () => {
       },
     ];
 
-    // Darjeeling ad specifically targets 'Darjeeling' area.
     const darjeelingAdResult = getAdMatchScore(mockAds[0], 'Darjeeling', places);
-    
-    // India general ad targets 'India' but area is 'Kolkata'.
     const indiaAdResult = getAdMatchScore(mockAds[2], 'Darjeeling', places);
 
-    expect(darjeelingAdResult.matched).toBe(true);
-    expect(indiaAdResult.matched).toBe(true); // Matches on country 'India'
-    expect(darjeelingAdResult.score).toBeGreaterThan(indiaAdResult.score); // Specific area match should have higher score
+    assert.equal(darjeelingAdResult.matched, true);
+    assert.equal(indiaAdResult.matched, true);
+    assert.ok(darjeelingAdResult.score > indiaAdResult.score);
   });
 
   it('should sort ads correctly: relevance score first, then rating, and then newest', () => {
@@ -161,33 +152,21 @@ describe('AdsStrip Relevance and Location Matching tests', () => {
       },
     ];
 
-    // We have three ads that will match:
-    // 1. ad_india_sikkim_darjeeling (matches Country=India, State=West Bengal. Score = 3)
-    // 2. ad_india_general_low_rating (matches Area=Kolkata. Score = 5, Rating = 3)
-    // 3. ad_india_general_high_rating (matches Area=Kolkata. Score = 5, Rating = 5)
+    const scoredAds = mockAds
+      .map((ad) => {
+        const { matched, score } = getAdMatchScore(ad, 'Kolkata', places);
+        return { ...ad, score, matched };
+      })
+      .filter((ad) => ad.matched);
 
-    const scoredAds = mockAds.map(ad => {
-      const { matched, score } = getAdMatchScore(ad, 'Kolkata', places);
-      return { ...ad, score, matched };
-    }).filter(ad => ad.matched);
-
-    // Sort using our sorting logic
     scoredAds.sort((left, right) => {
       const scoreDiff = (right.score || 0) - (left.score || 0);
       if (scoreDiff !== 0) return scoreDiff;
-
-      const ratingDiff = (right.rating || 0) - (left.rating || 0);
-      if (ratingDiff !== 0) return ratingDiff;
-
-      return 0; // timestamp tie breaker not tested here
+      return (right.rating || 0) - (left.rating || 0);
     });
 
-    // Expecting:
-    // First: ad_india_general_high_rating (Score 5, Rating 5)
-    // Second: ad_india_general_low_rating (Score 5, Rating 3)
-    // Third: ad_india_sikkim_darjeeling (Score 3, Rating 4)
-    expect(scoredAds[0].id).toBe('ad_india_general_high_rating');
-    expect(scoredAds[1].id).toBe('ad_india_general_low_rating');
-    expect(scoredAds[2].id).toBe('ad_india_sikkim_darjeeling');
+    assert.equal(scoredAds[0].id, 'ad_india_general_high_rating');
+    assert.equal(scoredAds[1].id, 'ad_india_general_low_rating');
+    assert.equal(scoredAds[2].id, 'ad_india_sikkim_darjeeling');
   });
 });

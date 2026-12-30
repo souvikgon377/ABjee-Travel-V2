@@ -1,3 +1,5 @@
+import { escapeHtml, sanitizeHrefOrSrc } from './htmlEscape';
+
 const formatPrice = (price: number, currency = 'INR') => {
   try {
     return new Intl.NumberFormat('en-IN', {
@@ -176,20 +178,23 @@ export function generateOrderPlacedEmailHtml(order: any) {
   const items = order.items || [];
   const currency = order.currency || 'INR';
 
-  const itemRowsHtml = items.map((item: any) => `
+  const itemRowsHtml = items.map((item: any) => {
+    const safeImgSrc = sanitizeHrefOrSrc(item.image2dUrl);
+    return `
     <tr class="item-row">
       <td class="item-cell" width="48">
-        ${item.image2dUrl ? `<img src="${item.image2dUrl}" alt="${item.title}" class="item-img" />` : `<div style="width: 48px; height: 48px; background-color: #f1f5f9; border-radius: 8px; text-align: center; line-height: 48px; color: #94a3b8; font-size: 20px;">📦</div>`}
+        ${safeImgSrc ? `<img src="${safeImgSrc}" alt="${escapeHtml(item.title)}" class="item-img" />` : `<div style="width: 48px; height: 48px; background-color: #f1f5f9; border-radius: 8px; text-align: center; line-height: 48px; color: #94a3b8; font-size: 20px;">📦</div>`}
       </td>
       <td class="item-cell item-details">
-        <div class="item-name">${item.title}</div>
-        <div class="item-meta">Qty: ${item.quantity} ${item.size ? `| Size: ${item.size}` : ''}</div>
+        <div class="item-name">${escapeHtml(item.title)}</div>
+        <div class="item-meta">Qty: ${escapeHtml(item.quantity)} ${item.size ? `| Size: ${escapeHtml(item.size)}` : ''}</div>
       </td>
       <td class="item-cell item-price">
-        ${formatPrice(item.price * item.quantity, currency)}
+        ${escapeHtml(formatPrice(Number(item.price || 0) * Number(item.quantity || 0), currency))}
       </td>
     </tr>
-  `).join('');
+  `;
+  }).join('');
 
   return `
     <!DOCTYPE html>
@@ -208,7 +213,7 @@ export function generateOrderPlacedEmailHtml(order: any) {
           </div>
           <div class="content">
             <div class="welcome-text">
-              Hello ${delivery.fullName || 'Traveler'},
+              Hello ${escapeHtml(delivery.fullName || 'Traveler')},
               <br/><br/>
               Your order has been placed successfully and is now being processed. Below is your order details.
             </div>
@@ -217,7 +222,7 @@ export function generateOrderPlacedEmailHtml(order: any) {
             <table class="info-grid">
               <tr>
                 <td class="info-label">Order ID</td>
-                <td class="info-value">${order.orderId || order.id}</td>
+                <td class="info-value">${escapeHtml(order.orderId || order.id)}</td>
               </tr>
               <tr>
                 <td class="info-label">Order Date</td>
@@ -250,11 +255,11 @@ export function generateOrderPlacedEmailHtml(order: any) {
 
             <div class="section-title">Delivery Address</div>
             <div class="address-box">
-              <strong>${delivery.fullName}</strong><br/>
-              ${delivery.addressLine1}${delivery.addressLine2 ? `, ${delivery.addressLine2}` : ''}<br/>
-              ${delivery.city}, ${delivery.state} - ${delivery.postalCode}<br/>
-              ${delivery.country}<br/>
-              Phone: ${delivery.phone}
+              <strong>${escapeHtml(delivery.fullName)}</strong><br/>
+              ${escapeHtml(delivery.addressLine1)}${delivery.addressLine2 ? `, ${escapeHtml(delivery.addressLine2)}` : ''}<br/>
+              ${escapeHtml(delivery.city)}, ${escapeHtml(delivery.state)} - ${escapeHtml(delivery.postalCode)}<br/>
+              ${escapeHtml(delivery.country)}<br/>
+              Phone: ${escapeHtml(delivery.phone)}
             </div>
           </div>
           <div class="footer">
@@ -269,11 +274,11 @@ export function generateOrderPlacedEmailHtml(order: any) {
 
 export function generateOrderStatusUpdateEmailHtml(order: any, nextStatus: string) {
   const delivery = order.delivery || {};
-  const currency = order.currency || 'INR';
 
+  const safeStatus = escapeHtml(nextStatus);
   let statusHeader = 'Order Update';
   let statusEmoji = '🔔';
-  let statusMessage = `Your order status has been updated to: <strong>${nextStatus}</strong>.`;
+  let statusMessage = `Your order status has been updated to: <strong>${safeStatus}</strong>.`;
 
   if (nextStatus === 'shipped') {
     statusHeader = 'Your Order has Shipped!';
@@ -303,11 +308,11 @@ export function generateOrderStatusUpdateEmailHtml(order: any, nextStatus: strin
           <div class="header">
             <div style="font-size: 40px; margin-bottom: 10px;">${statusEmoji}</div>
             <h1>${statusHeader}</h1>
-            <p>Order ID: ${order.orderId || order.id}</p>
+            <p>Order ID: ${escapeHtml(order.orderId || order.id)}</p>
           </div>
           <div class="content">
             <div class="welcome-text">
-              Hello ${delivery.fullName || 'Traveler'},
+              Hello ${escapeHtml(delivery.fullName || 'Traveler')},
               <br/><br/>
               ${statusMessage}
             </div>
@@ -316,11 +321,11 @@ export function generateOrderStatusUpdateEmailHtml(order: any, nextStatus: strin
             <table class="info-grid">
               <tr>
                 <td class="info-label">Order ID</td>
-                <td class="info-value">${order.orderId || order.id}</td>
+                <td class="info-value">${escapeHtml(order.orderId || order.id)}</td>
               </tr>
               <tr>
                 <td class="info-label">Updated Status</td>
-                <td class="info-value" style="color: #e11d48; text-transform: uppercase;">${nextStatus}</td>
+                <td class="info-value" style="color: #e11d48; text-transform: uppercase;">${safeStatus}</td>
               </tr>
               <tr>
                 <td class="info-label">Updated Time</td>
@@ -330,16 +335,16 @@ export function generateOrderStatusUpdateEmailHtml(order: any, nextStatus: strin
 
             <div class="section-title">Items Details</div>
             <ul style="font-size: 14px; line-height: 1.6; color: #475569; margin-bottom: 24px; padding-left: 20px; margin-top: 0;">
-              ${(order.items || []).map((item: any) => `<li style="margin-bottom: 6px;">${item.title}${item.size ? ` (${item.size})` : ''} x ${item.quantity}</li>`).join('')}
+              ${(order.items || []).map((item: any) => `<li style="margin-bottom: 6px;">${escapeHtml(item.title)}${item.size ? ` (${escapeHtml(item.size)})` : ''} x ${escapeHtml(item.quantity)}</li>`).join('')}
             </ul>
 
             ${nextStatus === 'shipped' && delivery.addressLine1 ? `
               <div class="section-title">Delivery Address</div>
               <div class="address-box">
-                <strong>${delivery.fullName}</strong><br/>
-                ${delivery.addressLine1}${delivery.addressLine2 ? `, ${delivery.addressLine2}` : ''}<br/>
-                ${delivery.city}, ${delivery.state} - ${delivery.postalCode}<br/>
-                ${delivery.country}
+                <strong>${escapeHtml(delivery.fullName)}</strong><br/>
+                ${escapeHtml(delivery.addressLine1)}${delivery.addressLine2 ? `, ${escapeHtml(delivery.addressLine2)}` : ''}<br/>
+                ${escapeHtml(delivery.city)}, ${escapeHtml(delivery.state)} - ${escapeHtml(delivery.postalCode)}<br/>
+                ${escapeHtml(delivery.country)}
               </div>
             ` : ''}
           </div>

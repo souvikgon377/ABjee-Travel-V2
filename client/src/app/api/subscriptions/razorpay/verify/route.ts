@@ -1,7 +1,8 @@
-import { createHmac } from 'crypto';
+import { createHmac, timingSafeEqual } from 'crypto';
 import { NextRequest } from 'next/server';
 import { authenticateRequest, AuthError, invalidateUserProfileCache } from '@/lib/server/auth';
 import { fail, ok } from '@/lib/server/http';
+import { escapeHtml } from '@/lib/server/htmlEscape';
 import { adminDb } from '@/lib/server/firebaseAdminFirestore';
 import { subscriptionService } from '@/services/subscriptionService';
 import { userService } from '@/services/userService';
@@ -77,11 +78,13 @@ export async function POST(req: NextRequest) {
       .update(`${razorpayOrderId}|${razorpayPaymentId}`)
       .digest('hex');
 
-    if (expectedSignature !== razorpaySignature) {
+    const expectedBuf = Buffer.from(expectedSignature, 'utf8');
+    const providedBuf = Buffer.from(razorpaySignature, 'utf8');
+    if (expectedBuf.length !== providedBuf.length || !timingSafeEqual(expectedBuf, providedBuf)) {
       return fail('Invalid Razorpay signature', 400);
     }
 
-    const paymentRes = await fetch(`https://api.razorpay.com/v1/payments/${razorpayPaymentId}`, {
+    const paymentRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpayPaymentId)}`, {
       method: 'GET',
       headers: {
         Authorization: authHeader,
@@ -98,6 +101,13 @@ export async function POST(req: NextRequest) {
     const paymentStatus = String(paymentDetails?.status || '').toLowerCase();
     if (paymentStatus !== 'captured' && paymentStatus !== 'authorized') {
       return fail('Payment not completed', 400);
+    }
+    if (paymentDetails?.order_id && String(paymentDetails.order_id) !== razorpayOrderId) {
+      return fail('Razorpay payment does not match order', 400);
+    }
+    const expectedPaise = Math.round(Number(paymentData.amount || 0) * 100);
+    if (Number.isFinite(Number(paymentDetails?.amount)) && expectedPaise > 0 && Number(paymentDetails.amount) !== expectedPaise) {
+      return fail('Payment amount mismatch', 400);
     }
 
     const [configuredPlans, privateRoomLimits, selectedPrice] = await Promise.all([
@@ -228,15 +238,15 @@ export async function POST(req: NextRequest) {
       const emailText = `Hello ${recipientName},\n\nThank you for subscribing to our ${planName} plan (${interval})!\n\nYour payment of ₹${finalAmount} has been successfully verified.\n\nSubscription Details:\n- Plan: ${planName}\n- Term: ${interval.toUpperCase()}\n- Start Date: ${startStr}\n- End Date: ${endStr}\n\nEnjoy planning your trips with ABjee Travel!\n\nRegards,\nABjee Travel Team`;
       const emailHtml = `<div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; padding: 20px; border-radius: 8px;">
         <h2 style="color: #10b981; margin-top: 0;">Subscription Activated</h2>
-        <p>Hello ${recipientName},</p>
-        <p>Thank you for subscribing to our <strong>${planName}</strong> plan (<strong>${interval.toUpperCase()}</strong>)! Your payment has been successfully verified.</p>
+        <p>Hello ${escapeHtml(recipientName)},</p>
+        <p>Thank you for subscribing to our <strong>${escapeHtml(planName)}</strong> plan (<strong>${escapeHtml(interval.toUpperCase())}</strong>)! Your payment has been successfully verified.</p>
         <div style="background-color: #f0fdf4; border-left: 4px solid #10b981; padding: 12px; margin: 16px 0; border-radius: 4px;">
           <strong>Subscription Details:</strong><br />
-          Plan: ${planName}<br />
-          Term: ${interval.toUpperCase()}<br />
-          Amount Paid: ₹${finalAmount}<br />
-          Start Date: ${startStr}<br />
-          End Date: ${endStr}
+          Plan: ${escapeHtml(planName)}<br />
+          Term: ${escapeHtml(interval.toUpperCase())}<br />
+          Amount Paid: ₹${escapeHtml(finalAmount)}<br />
+          Start Date: ${escapeHtml(startStr)}<br />
+          End Date: ${escapeHtml(endStr)}
         </div>
         <p>Enjoy planning your trips and exploring with ABjee Travel!</p>
         <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 20px 0;" />

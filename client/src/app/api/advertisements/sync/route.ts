@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
         (currentUser.email && data.email && currentUser.email.toLowerCase() === String(data.email).toLowerCase()) ||
         (currentUser.uid && data.ownerUid && currentUser.uid === data.ownerUid);
 
-      const isAdmin = currentUser.role === 'admin';
+      const isAdmin = currentUser.role === 'admin' || currentUser.role === 'owner';
 
       // General sync/upsert is allowed for any authenticated user (needed for rating/reviews)
       // Delete or other actions still require owner or admin
@@ -53,7 +53,10 @@ export async function POST(req: NextRequest) {
       return ok({ message: 'Advertisement synced successfully', id });
     } else {
       if (action === 'delete') {
-        // If the document is already deleted from Firestore, trigger sync delete from Typesense
+        const isAdmin = currentUser.role === 'admin' || currentUser.role === 'owner';
+        if (!isAdmin) {
+          return fail('Admin access required to delete missing advertisement entries', 403);
+        }
         await SyncService.delete('advertisements', id);
         await SearchService.invalidateSearchCache('advertisement-delete');
         return ok({ message: 'Advertisement deleted from search index', id });

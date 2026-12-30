@@ -1,13 +1,15 @@
 import { NextRequest } from 'next/server';
 import { ok, fail } from '@/lib/server/http';
+import { authenticateRequest, AuthError, requireAdmin } from '@/lib/server/auth';
+import { checkAdminRateLimit } from '@/lib/server/rateLimiter';
 import { adminDb as db } from '@/lib/server/firebaseAdminFirestore';
 
 type RouteContext = {
-  params: Promise<{ id: string }> | { id: string };
+  params: Promise<{ id: string }>;
 };
 
 const getRouteId = async (context: RouteContext): Promise<string> => {
-  const resolvedParams = await Promise.resolve(context.params);
+  const resolvedParams = await context.params;
   return typeof resolvedParams?.id === 'string' ? resolvedParams.id.trim() : '';
 };
 
@@ -49,9 +51,16 @@ const normalizeImages = (doc: Record<string, unknown>): string[] => {
   return Array.from(new Set(images.filter(Boolean)));
 };
 
-// PUT: Update travel entry
+// PUT: Update travel entry (admin only)
 export async function PUT(req: NextRequest, context: RouteContext) {
   try {
+    const user = await authenticateRequest(req);
+    requireAdmin(user);
+    const rate = await checkAdminRateLimit(String(user.id));
+    if (!rate.success) {
+      return fail('Too many requests. Please wait.', 429);
+    }
+
     if (!db) {
       return fail('Database not initialized', 500);
     }
@@ -128,14 +137,22 @@ export async function PUT(req: NextRequest, context: RouteContext) {
       ...updateData,
     }, 200);
   } catch (error: any) {
+    if (error instanceof AuthError) return fail(error.message, error.status);
     console.error('PUT /api/travel/[id] error:', error);
     return fail(error.message || 'Failed to update travel data', 500);
   }
 }
 
-// DELETE: Delete travel entry
-export async function DELETE(_req: NextRequest, context: RouteContext) {
+// DELETE: Delete travel entry (admin only)
+export async function DELETE(req: NextRequest, context: RouteContext) {
   try {
+    const user = await authenticateRequest(req);
+    requireAdmin(user);
+    const rate = await checkAdminRateLimit(String(user.id));
+    if (!rate.success) {
+      return fail('Too many requests. Please wait.', 429);
+    }
+
     if (!db) {
       return fail('Database not initialized', 500);
     }
@@ -155,6 +172,7 @@ export async function DELETE(_req: NextRequest, context: RouteContext) {
 
     return ok({ message: 'Travel entry deleted successfully' }, 200);
   } catch (error: any) {
+    if (error instanceof AuthError) return fail(error.message, error.status);
     console.error('DELETE /api/travel/[id] error:', error);
     return fail(error.message || 'Failed to delete travel data', 500);
   }

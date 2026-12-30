@@ -47,8 +47,15 @@ export class QueueService {
    * Processes the next job in the queue.
    * Can be called by a cron job or a long-running process.
    */
-  static async processNext(processor: (job: QueueJob) => Promise<void>) {
-    const redis = getRedis();
+  static async processNext(
+    processor: (job: QueueJob) => Promise<void>,
+    deps?: {
+      getRedisFn?: typeof getRedis;
+      processOneLocalJobFn?: typeof processOneLocalJob;
+    },
+  ) {
+    const redis = (deps?.getRedisFn ?? getRedis)();
+    const runLocalJob = deps?.processOneLocalJobFn ?? processOneLocalJob;
 
     // Try Redis first (if configured)
     if (redis) {
@@ -116,7 +123,7 @@ export class QueueService {
 
     // Redis not configured or no job available — process one local queued job if present
     try {
-      return await processOneLocalJob(processor);
+      return await runLocalJob(processor);
     } catch (err) {
       console.error('[QueueService] Local queue processing failed:', err);
     }

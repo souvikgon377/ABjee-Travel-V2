@@ -16,3 +16,8 @@ google-credentials.json
 gcp-key.json
 gcp-service-account.json
 exports
+typesense-data
+.local_queue
+.search_queue.json
+.dev.vars
+*.docx

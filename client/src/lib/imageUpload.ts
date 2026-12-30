@@ -5,6 +5,8 @@
  * DECISION: Hash images before upload to prevent duplicates and verify integrity
  */
 
+import { authorizedFetch } from './authFetch';
+
 // ==================== INTERFACES ====================
 
 export interface ImageUploadResult {
@@ -207,7 +209,7 @@ export async function uploadImageToCloudinary(
     const key = `${uploadOptions.folder || 'uploads'}/${hash}-${Date.now()}`;
     formData.append('key', key);
 
-    const resp = await fetch('/api/upload', { method: 'POST', body: formData });
+    const resp = await authorizedFetch('/api/upload', { method: 'POST', body: formData });
     if (!resp.ok) {
       const body = await resp.json().catch(() => ({}));
       throw new Error(body?.error || body?.message || 'R2 upload failed');

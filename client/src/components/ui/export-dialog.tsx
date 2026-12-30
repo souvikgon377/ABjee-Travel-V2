@@ -36,6 +36,35 @@ import { loadAboutPageContent } from '@/lib/aboutContent';
 import { resolveAvatarUrl } from '@/lib/avatar';
 import { adminAPI } from '@/lib/api';
 
+const ESC_HTML_MAP: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+function escHtml(value: unknown): string {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ESC_HTML_MAP[ch] || ch);
+}
+
+function safeImgUrl(value: unknown): string {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  if (raw.startsWith('/') && !raw.startsWith('//')) return escHtml(raw);
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return escHtml(parsed.toString());
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+const PRINT_CSP_META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' https: http: data:; style-src 'unsafe-inline';"/>`;
+
 const EXPORT_PAGE_SIZE = 200;
 const MAX_EXPORT_ROWS_PER_SECTION = 1000;
 const OPTION_FETCH_LIMIT = 300;
@@ -376,43 +405,45 @@ function printRoomPdf(data: Awaited<ReturnType<typeof fetchRoomDetail>>) {
   const participantRows = participants.map((p, idx) => `
     <tr>
       <td style="text-align:center;color:#9ca3af;font-size:10px">${idx + 1}</td>
-      <td style="font-weight:600;color:#111827">${p.displayName}</td>
-      <td style="color:#2563eb">${p.email}</td>
-      <td style="font-size:10px;word-break:break-all;color:#6b7280">${p.uid}</td>
-      <td><span style="background:${p.role === 'admin' || p.role === 'moderator' ? '#fef3c7' : '#f0fdf4'};color:${p.role === 'admin' || p.role === 'moderator' ? '#92400e' : '#166534'};padding:2px 8px;border-radius:99px;font-size:9px;font-weight:700;text-transform:uppercase">${p.role}</span></td>
-      <td style="white-space:nowrap;font-size:10px;color:#6b7280">${p.joinedAt}</td>
+      <td style="font-weight:600;color:#111827">${escHtml(p.displayName)}</td>
+      <td style="color:#2563eb">${escHtml(p.email)}</td>
+      <td style="font-size:10px;word-break:break-all;color:#6b7280">${escHtml(p.uid)}</td>
+      <td><span style="background:${p.role === 'admin' || p.role === 'moderator' ? '#fef3c7' : '#f0fdf4'};color:${p.role === 'admin' || p.role === 'moderator' ? '#92400e' : '#166534'};padding:2px 8px;border-radius:99px;font-size:9px;font-weight:700;text-transform:uppercase">${escHtml(p.role)}</span></td>
+      <td style="white-space:nowrap;font-size:10px;color:#6b7280">${escHtml(p.joinedAt)}</td>
     </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:#9ca3af">No participants recorded</td></tr>';
 
+  const safeCreatorAvatar = safeImgUrl(creator.avatar);
+  const safeCreatorInitial = escHtml(creator.displayName !== '—' ? creator.displayName.charAt(0).toUpperCase() : '?');
   const creatorSection = `
     <div class="section">
       <div class="section-title">Room Creator</div>
       <div class="creator-card">
         <div class="creator-avatar">
-          ${creator.avatar
-            ? `<img src="${creator.avatar}" alt="" onerror="this.style.display='none';this.nextSibling.style.display='flex'" style="width:60px;height:60px;border-radius:50%;object-fit:cover;border:2px solid #fed7aa" /><div style="display:none;width:60px;height:60px;border-radius:50%;background:#fff7ed;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:#ea580c">${creator.displayName.charAt(0).toUpperCase()}</div>`
-            : `<div style="width:60px;height:60px;border-radius:50%;background:#fff7ed;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:#ea580c">${creator.displayName !== '—' ? creator.displayName.charAt(0).toUpperCase() : '?'}</div>`
+          ${safeCreatorAvatar
+            ? `<img src="${safeCreatorAvatar}" alt="" style="width:60px;height:60px;border-radius:50%;object-fit:cover;border:2px solid #fed7aa" />`
+            : `<div style="width:60px;height:60px;border-radius:50%;background:#fff7ed;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:#ea580c">${safeCreatorInitial}</div>`
           }
         </div>
         <div class="creator-info">
-          <div class="creator-name">${creator.displayName}</div>
-          <div class="creator-meta">${creator.email}</div>
-          <div class="creator-meta" style="margin-top:2px;font-size:9px;opacity:.75">UID: ${creator.uid}</div>
+          <div class="creator-name">${escHtml(creator.displayName)}</div>
+          <div class="creator-meta">${escHtml(creator.email)}</div>
+          <div class="creator-meta" style="margin-top:2px;font-size:9px;opacity:.75">UID: ${escHtml(creator.uid)}</div>
         </div>
         <div class="creator-details">
-          <div class="detail-row"><span class="detail-label">Role</span><span class="detail-val">${creator.role}</span></div>
-          <div class="detail-row"><span class="detail-label">City</span><span class="detail-val">${creator.city}</span></div>
-          <div class="detail-row"><span class="detail-label">Phone</span><span class="detail-val">${creator.phone}</span></div>
-          <div class="detail-row"><span class="detail-label">Account Since</span><span class="detail-val">${creator.createdAt}</span></div>
+          <div class="detail-row"><span class="detail-label">Role</span><span class="detail-val">${escHtml(creator.role)}</span></div>
+          <div class="detail-row"><span class="detail-label">City</span><span class="detail-val">${escHtml(creator.city)}</span></div>
+          <div class="detail-row"><span class="detail-label">Phone</span><span class="detail-val">${escHtml(creator.phone)}</span></div>
+          <div class="detail-row"><span class="detail-label">Account Since</span><span class="detail-val">${escHtml(creator.createdAt)}</span></div>
         </div>
       </div>
     </div>`;
 
   const messageRows = messages.map(m => `
     <tr>
-      <td style="text-align:center;color:#9ca3af;font-size:10px">${m['#']}</td>
-      <td style="white-space:nowrap;font-weight:600;color:#1d4ed8">${m.sender}</td>
-      <td style="max-width:380px;word-break:break-word">${m.message}</td>
-      <td style="white-space:nowrap;font-size:10px;color:#6b7280">${m.sentAt}</td>
+      <td style="text-align:center;color:#9ca3af;font-size:10px">${escHtml(m['#'])}</td>
+      <td style="white-space:nowrap;font-weight:600;color:#1d4ed8">${escHtml(m.sender)}</td>
+      <td style="max-width:380px;word-break:break-word">${escHtml(m.message)}</td>
+      <td style="white-space:nowrap;font-size:10px;color:#6b7280">${escHtml(m.sentAt)}</td>
       <td style="text-align:center;font-size:10px">${m.edited === 'yes' ? '✏️' : ''}</td>
     </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:#9ca3af">No messages in this room</td></tr>';
 
@@ -420,7 +451,8 @@ function printRoomPdf(data: Awaited<ReturnType<typeof fetchRoomDetail>>) {
 <html>
 <head>
 <meta charset="utf-8"/>
-<title>Chat Community \u2014 ${info.name}</title>
+${PRINT_CSP_META}
+<title>Chat Community \u2014 ${escHtml(info.name)}</title>
 <style>
   * { box-sizing:border-box;margin:0;padding:0; }
   body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-serif;font-size:11px;color:#111827;padding:28px 32px 32px;background:#fff;position:relative; }
@@ -521,7 +553,7 @@ function printRoomPdf(data: Awaited<ReturnType<typeof fetchRoomDetail>>) {
 
   <div class="brand-header">
     <div class="brand-left">
-      <img src="${logoUrl}" alt="ABjee" class="brand-logo" onerror="this.style.display='none'" />
+      <img src="${escHtml(logoUrl)}" alt="ABjee" class="brand-logo" />
       <div>
         <div class="brand-name">ABjee Travel</div>
         <span class="brand-tagline">Connecting Travelers &middot; Exploring the World</span>
@@ -530,7 +562,7 @@ function printRoomPdf(data: Awaited<ReturnType<typeof fetchRoomDetail>>) {
     <div class="brand-right">
       <span class="report-label">Admin Report</span>
       <span class="report-title">Chat Community Transcript</span>
-      <span class="report-date">${genDate}</span>
+      <span class="report-date">${escHtml(genDate)}</span>
     </div>
   </div>
   <div class="brand-divider"></div>
@@ -538,16 +570,16 @@ function printRoomPdf(data: Awaited<ReturnType<typeof fetchRoomDetail>>) {
   <div class="room-card">
     <div class="room-icon">&#128172;</div>
     <div class="room-info">
-      <h1>${info.name}</h1>
-      <p>${info.description !== '\u2014' ? info.description : 'No description provided'}</p>
-      <p style="margin-top:3px;font-size:10px;opacity:.75">Created by: ${info.createdBy} &nbsp;&middot;&nbsp; ${info.createdAt}</p>
-      <span class="room-badge">${info.isPrivate}</span>
+      <h1>${escHtml(info.name)}</h1>
+      <p>${info.description !== '\u2014' ? escHtml(info.description) : 'No description provided'}</p>
+      <p style="margin-top:3px;font-size:10px;opacity:.75">Created by: ${escHtml(info.createdBy)} &nbsp;&middot;&nbsp; ${escHtml(info.createdAt)}</p>
+      <span class="room-badge">${escHtml(info.isPrivate)}</span>
     </div>
   </div>
 
   <div class="stats-bar">
-    <div class="stat-item"><div class="stat-value">${info.totalMessages}</div><div class="stat-label">Messages</div></div>
-    <div class="stat-item"><div class="stat-value">${info.memberCount}</div><div class="stat-label">Members</div></div>
+    <div class="stat-item"><div class="stat-value">${escHtml(info.totalMessages)}</div><div class="stat-label">Messages</div></div>
+    <div class="stat-item"><div class="stat-value">${escHtml(info.memberCount)}</div><div class="stat-label">Members</div></div>
     <div class="stat-item"><div class="stat-value">${participants.length}</div><div class="stat-label">Participants</div></div>
     <div class="stat-item"><div class="stat-value">${info.isPrivate === 'Private' ? '&#128274;' : '&#127758;'}</div><div class="stat-label">Visibility</div></div>
   </div>
@@ -555,14 +587,14 @@ function printRoomPdf(data: Awaited<ReturnType<typeof fetchRoomDetail>>) {
   <div class="section">
     <div class="section-title">Room Details</div>
     <div class="info-grid">
-      <div class="info-item"><div class="info-label">Room ID</div><div class="info-value">${info.id}</div></div>
-      <div class="info-item"><div class="info-label">Room Name</div><div class="info-value">${info.name}</div></div>
-      <div class="info-item"><div class="info-label">Type</div><div class="info-value">${info.isPrivate}</div></div>
-      <div class="info-item"><div class="info-label">Member Count</div><div class="info-value">${info.memberCount}</div></div>
-      <div class="info-item"><div class="info-label">Created By</div><div class="info-value">${info.createdBy}</div></div>
-      <div class="info-item"><div class="info-label">Created At</div><div class="info-value">${info.createdAt}</div></div>
-      <div class="info-item"><div class="info-label">Total Messages</div><div class="info-value">${info.totalMessages}</div></div>
-      <div class="info-item"><div class="info-label">Description</div><div class="info-value">${info.description}</div></div>
+      <div class="info-item"><div class="info-label">Room ID</div><div class="info-value">${escHtml(info.id)}</div></div>
+      <div class="info-item"><div class="info-label">Room Name</div><div class="info-value">${escHtml(info.name)}</div></div>
+      <div class="info-item"><div class="info-label">Type</div><div class="info-value">${escHtml(info.isPrivate)}</div></div>
+      <div class="info-item"><div class="info-label">Member Count</div><div class="info-value">${escHtml(info.memberCount)}</div></div>
+      <div class="info-item"><div class="info-label">Created By</div><div class="info-value">${escHtml(info.createdBy)}</div></div>
+      <div class="info-item"><div class="info-label">Created At</div><div class="info-value">${escHtml(info.createdAt)}</div></div>
+      <div class="info-item"><div class="info-label">Total Messages</div><div class="info-value">${escHtml(info.totalMessages)}</div></div>
+      <div class="info-item"><div class="info-label">Description</div><div class="info-value">${escHtml(info.description)}</div></div>
     </div>
   </div>
 
@@ -582,7 +614,7 @@ function printRoomPdf(data: Awaited<ReturnType<typeof fetchRoomDetail>>) {
 
   <div class="brand-footer">
     <div class="footer-left">
-      <img src="${logoUrl}" alt="ABjee" class="footer-logo" onerror="this.style.display='none'" />
+      <img src="${escHtml(logoUrl)}" alt="ABjee" class="footer-logo" />
       <div>
         <div class="footer-brand">ABjee Travel</div>
         <div class="footer-sub">Connecting Travelers &middot; Exploring the World</div>
@@ -590,8 +622,8 @@ function printRoomPdf(data: Awaited<ReturnType<typeof fetchRoomDetail>>) {
     </div>
     <div class="footer-right">
       <div>Admin Report &mdash; Chat Community Transcript</div>
-      <div>Room: ${info.name} (${info.id})</div>
-      <div>Generated: ${genDate}</div>
+      <div>Room: ${escHtml(info.name)} (${escHtml(info.id)})</div>
+      <div>Generated: ${escHtml(genDate)}</div>
     </div>
   </div>
 
@@ -669,35 +701,37 @@ function printUserProfilePdf(data: Awaited<ReturnType<typeof fetchUserProfile>>)
 
   const subRows = subscriptions.map(s => `
     <tr>
-      <td>${fmt(s.plan?.type ?? s.type)}</td>
-      <td>${fmt(s.status)}</td>
-      <td>${s.plan?.price?.amount != null ? `$${s.plan.price.amount} ${s.plan.price.currency ?? 'USD'}` : '\u2014'}</td>
-      <td>${s.startDate?.toDate?.()?.toLocaleDateString() ?? fmt(s.startDate)}</td>
-      <td>${s.endDate?.toDate?.()?.toLocaleDateString()   ?? fmt(s.endDate)}</td>
+      <td>${escHtml(fmt(s.plan?.type ?? s.type))}</td>
+      <td>${escHtml(fmt(s.status))}</td>
+      <td>${s.plan?.price?.amount != null ? `$${escHtml(s.plan.price.amount)} ${escHtml(s.plan.price.currency ?? 'USD')}` : '\u2014'}</td>
+      <td>${escHtml(s.startDate?.toDate?.()?.toLocaleDateString() ?? fmt(s.startDate))}</td>
+      <td>${escHtml(s.endDate?.toDate?.()?.toLocaleDateString()   ?? fmt(s.endDate))}</td>
     </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:#9ca3af">No subscriptions found</td></tr>';
 
   const msgRows = messages.map(m => `
     <tr>
-      <td>${m.room}</td>
-      <td style="max-width:340px;word-break:break-word">${m.text}</td>
-      <td style="white-space:nowrap">${m.timestamp}</td>
+      <td>${escHtml(m.room)}</td>
+      <td style="max-width:340px;word-break:break-word">${escHtml(m.text)}</td>
+      <td style="white-space:nowrap">${escHtml(m.timestamp)}</td>
     </tr>`).join('') || '<tr><td colspan="3" style="text-align:center;color:#9ca3af">No messages found</td></tr>';
 
   const onlineStatus = status?.isOnline
     ? '<span style="color:#16a34a;font-weight:600">&#9679; Online</span>'
-    : `<span style="color:#6b7280">Last seen: ${status?.lastSeen ? new Date(status.lastSeen).toLocaleString() : 'unknown'}</span>`;
+    : `<span style="color:#6b7280">Last seen: ${status?.lastSeen ? escHtml(new Date(status.lastSeen).toLocaleString()) : 'unknown'}</span>`;
 
   const createdAt = profile.createdAt?.toDate?.()?.toLocaleDateString()
     ?? (profile.createdAt ? new Date(profile.createdAt).toLocaleDateString() : '\u2014');
 
   const logoUrl = `${window.location.origin}/logo.jpg`;
   const genDate  = new Date().toLocaleString();
+  const safeAvatarUrl = safeImgUrl(avatar);
 
   const html = `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8"/>
-<title>User Profile \u2014 ${name}</title>
+${PRINT_CSP_META}
+<title>User Profile \u2014 ${escHtml(name)}</title>
 <style>
   * { box-sizing:border-box;margin:0;padding:0; }
   body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-serif;font-size:11px;color:#111827;padding:28px 32px 32px;background:#fff;position:relative; }
@@ -783,7 +817,7 @@ function printUserProfilePdf(data: Awaited<ReturnType<typeof fetchUserProfile>>)
   <!-- ── Brand header ── -->
   <div class="brand-header">
     <div class="brand-left">
-      <img src="${logoUrl}" alt="ABjee" class="brand-logo" onerror="this.style.display='none'" />
+      <img src="${escHtml(logoUrl)}" alt="ABjee" class="brand-logo" />
       <div>
         <div class="brand-name">ABjee Travel</div>
         <span class="brand-tagline">Connecting Travelers &middot; Exploring the World</span>
@@ -792,21 +826,21 @@ function printUserProfilePdf(data: Awaited<ReturnType<typeof fetchUserProfile>>)
     <div class="brand-right">
       <span class="report-label">Admin Report</span>
       <span class="report-title">User Profile</span>
-      <span class="report-date">${genDate}</span>
+      <span class="report-date">${escHtml(genDate)}</span>
     </div>
   </div>
   <div class="brand-divider"></div>
 
   <!-- ── User identity card ── -->
   <div class="user-card">
-    ${avatar
-      ? `<img src="${avatar}" alt="avatar" class="avatar" onerror="this.style.display='none';this.nextSibling.style.display='flex'"/><div class="avatar-initials" style="display:none">${name.charAt(0).toUpperCase()}</div>`
-      : `<div class="avatar-initials">${name.charAt(0).toUpperCase()}</div>`}
+    ${safeAvatarUrl
+      ? `<img src="${safeAvatarUrl}" alt="avatar" class="avatar"/>`
+      : `<div class="avatar-initials">${escHtml(name.charAt(0).toUpperCase())}</div>`}
     <div class="user-info">
-      <h1>${name}</h1>
-      <p>${profile.email ?? '\u2014'}</p>
+      <h1>${escHtml(name)}</h1>
+      <p>${escHtml(profile.email ?? '\u2014')}</p>
       <p style="margin-top:3px">${onlineStatus}</p>
-      <span class="role-badge">${profile.role ?? 'user'}</span>
+      <span class="role-badge">${escHtml(profile.role ?? 'user')}</span>
     </div>
   </div>
 
@@ -814,16 +848,16 @@ function printUserProfilePdf(data: Awaited<ReturnType<typeof fetchUserProfile>>)
   <div class="section">
     <div class="section-title">Profile Details</div>
     <div class="info-grid">
-      <div class="info-item"><div class="info-label">User ID</div><div class="info-value">${fmt(profile.id)}</div></div>
-      <div class="info-item"><div class="info-label">Username</div><div class="info-value">${fmt(profile.username)}</div></div>
-      <div class="info-item"><div class="info-label">Display Name</div><div class="info-value">${fmt(profile.displayName)}</div></div>
-      <div class="info-item"><div class="info-label">Email</div><div class="info-value">${fmt(profile.email)}</div></div>
-      <div class="info-item"><div class="info-label">Phone</div><div class="info-value">${fmt(profile.phoneNumber)}</div></div>
-      <div class="info-item"><div class="info-label">City</div><div class="info-value">${fmt(profile.city)}</div></div>
-      <div class="info-item"><div class="info-label">Role</div><div class="info-value">${fmt(profile.role)}</div></div>
+      <div class="info-item"><div class="info-label">User ID</div><div class="info-value">${escHtml(fmt(profile.id))}</div></div>
+      <div class="info-item"><div class="info-label">Username</div><div class="info-value">${escHtml(fmt(profile.username))}</div></div>
+      <div class="info-item"><div class="info-label">Display Name</div><div class="info-value">${escHtml(fmt(profile.displayName))}</div></div>
+      <div class="info-item"><div class="info-label">Email</div><div class="info-value">${escHtml(fmt(profile.email))}</div></div>
+      <div class="info-item"><div class="info-label">Phone</div><div class="info-value">${escHtml(fmt(profile.phoneNumber))}</div></div>
+      <div class="info-item"><div class="info-label">City</div><div class="info-value">${escHtml(fmt(profile.city))}</div></div>
+      <div class="info-item"><div class="info-label">Role</div><div class="info-value">${escHtml(fmt(profile.role))}</div></div>
       <div class="info-item"><div class="info-label">Account Status</div><div class="info-value">${profile.isActive !== false ? '\u2705 Active' : '\u274c Inactive'}</div></div>
-      <div class="info-item"><div class="info-label">Joined</div><div class="info-value">${createdAt}</div></div>
-      <div class="info-item"><div class="info-label">Bio</div><div class="info-value">${fmt(profile.bio)}</div></div>
+      <div class="info-item"><div class="info-label">Joined</div><div class="info-value">${escHtml(createdAt)}</div></div>
+      <div class="info-item"><div class="info-label">Bio</div><div class="info-value">${escHtml(fmt(profile.bio))}</div></div>
     </div>
   </div>
 
@@ -844,7 +878,7 @@ function printUserProfilePdf(data: Awaited<ReturnType<typeof fetchUserProfile>>)
   <!-- ── Brand footer ── -->
   <div class="brand-footer">
     <div class="footer-left">
-      <img src="${logoUrl}" alt="ABjee" class="footer-logo" onerror="this.style.display='none'" />
+      <img src="${escHtml(logoUrl)}" alt="ABjee" class="footer-logo" />
       <div>
         <div class="footer-brand">ABjee Travel</div>
         <div class="footer-sub">Connecting Travelers &middot; Exploring the World</div>
@@ -852,8 +886,8 @@ function printUserProfilePdf(data: Awaited<ReturnType<typeof fetchUserProfile>>)
     </div>
     <div class="footer-right">
       <div>Admin Report &mdash; User Profile</div>
-      <div>Generated: ${genDate}</div>
-      <div>User ID: ${profile.id ?? '\u2014'}</div>
+      <div>Generated: ${escHtml(genDate)}</div>
+      <div>User ID: ${escHtml(profile.id ?? '\u2014')}</div>
     </div>
   </div>
 
@@ -1630,14 +1664,14 @@ function printActivityPdf(rows: Record<string, unknown>[]) {
     return `
     <tr>
       <td style="text-align:center;color:#9ca3af;font-size:10px">${i + 1}</td>
-      <td><span style="color:${typeColor};font-weight:700;text-transform:uppercase">${type}</span></td>
-      <td style="font-weight:600;color:#111827">${r.userName ?? '—'}</td>
-      <td style="color:#2563eb">${r.email ?? '—'}</td>
-      <td style="font-size:10px;word-break:break-all;color:#6b7280">${r.userId ?? '—'}</td>
-      <td style="white-space:nowrap;font-size:10px;color:#374151">${r.roomName ?? '—'}</td>
-      <td style="white-space:nowrap;font-size:10px;color:#374151">${r.occurredAt ?? '—'}</td>
-      <td style="white-space:nowrap;font-size:10px;color:#6b7280">${r.occurredRelative ?? '—'}</td>
-      <td style="max-width:280px;word-break:break-word">${r.details ?? '—'}</td>
+      <td><span style="color:${typeColor};font-weight:700;text-transform:uppercase">${escHtml(type)}</span></td>
+      <td style="font-weight:600;color:#111827">${escHtml(r.userName ?? '—')}</td>
+      <td style="color:#2563eb">${escHtml(r.email ?? '—')}</td>
+      <td style="font-size:10px;word-break:break-all;color:#6b7280">${escHtml(r.userId ?? '—')}</td>
+      <td style="white-space:nowrap;font-size:10px;color:#374151">${escHtml(r.roomName ?? '—')}</td>
+      <td style="white-space:nowrap;font-size:10px;color:#374151">${escHtml(r.occurredAt ?? '—')}</td>
+      <td style="white-space:nowrap;font-size:10px;color:#6b7280">${escHtml(r.occurredRelative ?? '—')}</td>
+      <td style="max-width:280px;word-break:break-word">${escHtml(r.details ?? '—')}</td>
     </tr>`;
   }).join('');
 
@@ -1645,6 +1679,7 @@ function printActivityPdf(rows: Record<string, unknown>[]) {
 <html>
 <head>
 <meta charset="utf-8"/>
+${PRINT_CSP_META}
 <title>User Activity Report</title>
 <style>
   * { box-sizing:border-box;margin:0;padding:0; }
@@ -1720,7 +1755,7 @@ function printActivityPdf(rows: Record<string, unknown>[]) {
 
   <div class="brand-header">
     <div class="brand-left">
-      <img src="${logoUrl}" alt="ABjee" class="brand-logo" onerror="this.style.display='none'" />
+      <img src="${escHtml(logoUrl)}" alt="ABjee" class="brand-logo" />
       <div>
         <div class="brand-name">ABjee Travel</div>
         <span class="brand-tagline">Connecting Travelers &middot; Exploring the World</span>
@@ -1729,7 +1764,7 @@ function printActivityPdf(rows: Record<string, unknown>[]) {
     <div class="brand-right">
       <span class="report-label">Admin Report</span>
       <span class="report-title">User Activity</span>
-      <span class="report-date">${genDate}</span>
+      <span class="report-date">${escHtml(genDate)}</span>
     </div>
   </div>
   <div class="brand-divider"></div>
@@ -1763,7 +1798,7 @@ function printActivityPdf(rows: Record<string, unknown>[]) {
 
   <div class="brand-footer">
     <div class="footer-left">
-      <img src="${logoUrl}" alt="ABjee" class="footer-logo" onerror="this.style.display='none'" />
+      <img src="${escHtml(logoUrl)}" alt="ABjee" class="footer-logo" />
       <div>
         <div class="footer-brand">ABjee Travel</div>
         <div class="footer-sub">Connecting Travelers &middot; Exploring the World</div>
@@ -1772,7 +1807,7 @@ function printActivityPdf(rows: Record<string, unknown>[]) {
     <div class="footer-right">
       <div>Admin Report &mdash; User Activity</div>
       <div>${total} events &nbsp;&middot;&nbsp; ${uniqueUsers} users</div>
-      <div>Generated: ${genDate}</div>
+      <div>Generated: ${escHtml(genDate)}</div>
     </div>
   </div>
 
@@ -1795,10 +1830,10 @@ function printAsPdf(sections: string[], allData: Record<string, Record<string, u
     const sec = SECTIONS.find(s => s.id === id);
     return `
       <div class="section">
-        <div class="section-heading">${sec?.label ?? id}</div>
+        <div class="section-heading">${escHtml(sec?.label ?? id)}</div>
         <table>
-          <thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead>
-          <tbody>${rows.map(r => `<tr>${headers.map(h => `<td>${r[h] ?? ''}</td>`).join('')}</tr>`).join('')}</tbody>
+          <thead><tr>${headers.map(h => `<th>${escHtml(h)}</th>`).join('')}</tr></thead>
+          <tbody>${rows.map(r => `<tr>${headers.map(h => `<td>${escHtml(r[h] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody>
         </table>
       </div>`;
   }).join('');
@@ -1806,6 +1841,8 @@ function printAsPdf(sections: string[], allData: Record<string, Record<string, u
   const html = `<!DOCTYPE html>
 <html>
 <head>
+<meta charset="utf-8"/>
+${PRINT_CSP_META}
 <title>ABjee Travel — Dashboard Export</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -1823,7 +1860,7 @@ function printAsPdf(sections: string[], allData: Record<string, Record<string, u
 </head>
 <body>
   <h1>ABjee Travel — Dashboard Export</h1>
-  <p class="meta">Generated: ${new Date().toLocaleString()} &nbsp;|&nbsp; Sections: ${sections.map(id => SECTIONS.find(s => s.id === id)?.label).join(', ')}</p>
+  <p class="meta">Generated: ${escHtml(new Date().toLocaleString())} &nbsp;|&nbsp; Sections: ${sections.map(id => escHtml(SECTIONS.find(s => s.id === id)?.label ?? id)).join(', ')}</p>
   ${sectionHtml}
 </body>
 </html>`;

@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { uploadImageToR2 } from '@/lib/r2Upload';
+import { authorizedFetch } from '@/lib/authFetch';
+import { readXlsxRows } from '@/lib/readXlsxRows';
 import {
   MapPin,
   Plus,
@@ -279,7 +281,7 @@ async function uploadVideoToR2(file: File): Promise<MediaItem> {
   formData.append('file', file);
   formData.append('folder', 'tourist-places/videos');
 
-  const response = await fetch('/api/upload', {
+  const response = await authorizedFetch('/api/upload', {
     method: 'POST',
     body: formData,
   });
@@ -1888,19 +1890,13 @@ export function TouristPlacesManager({ externalSearchQuery }: TouristPlacesManag
     const fileName = file.name.toLowerCase();
     let rows: string[][] = [];
 
-    if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
-      const xlsx = await import('xlsx');
+    if (fileName.endsWith('.xls') && !fileName.endsWith('.xlsx')) {
+      throw new Error('Legacy .xls files are not supported for security reasons. Please save the file as .xlsx or .csv and try again.');
+    }
+
+    if (fileName.endsWith('.xlsx')) {
       const buf = await file.arrayBuffer();
-      const wb = xlsx.read(buf, { type: 'array' });
-      const firstSheet = wb.SheetNames[0];
-      if (!firstSheet) return [];
-      const raw = xlsx.utils.sheet_to_json<(string | number | boolean | null)[]>(wb.Sheets[firstSheet], {
-        header: 1,
-        raw: false,
-        defval: '',
-        blankrows: false,
-      });
-      rows = raw.map((r) => r.map((c) => String(c ?? '').trim())).filter((r) => r.some((c) => c.length > 0));
+      rows = await readXlsxRows(buf);
     } else {
       const text = await file.text();
       const delimiter = detectDelimiter(text);
@@ -2190,7 +2186,7 @@ export function TouristPlacesManager({ externalSearchQuery }: TouristPlacesManag
             <input
               ref={csvInputRef}
               type="file"
-              accept=".csv,text/csv,.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+              accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               onChange={handleImportFileChange}
               disabled={importingCsv}
               className="hidden"

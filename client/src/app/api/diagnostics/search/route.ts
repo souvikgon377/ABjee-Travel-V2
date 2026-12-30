@@ -1,4 +1,6 @@
 import { NextRequest } from 'next/server';
+import { authenticateRequest, AuthError, requireAdmin } from '@/lib/server/auth';
+import { checkAdminRateLimit } from '@/lib/server/rateLimiter';
 import { ok, fail } from '@/lib/server/http';
 import { adminDb } from '@/lib/server/firebaseAdminFirestore';
 import { TypesenseBreaker } from '@/modules/search/typesenseBreaker';
@@ -13,6 +15,13 @@ export const runtime = 'nodejs';
  */
 export async function GET(req: NextRequest) {
   try {
+    const user = await authenticateRequest(req);
+    requireAdmin(user);
+    const rate = await checkAdminRateLimit(String(user.id));
+    if (!rate.success) {
+      return fail('Too many requests. Please wait.', 429);
+    }
+
     const diagnostics: any = {
       timestamp: new Date().toISOString(),
       typesense: {
@@ -64,6 +73,7 @@ export async function GET(req: NextRequest) {
 
     return ok(diagnostics);
   } catch (error: any) {
-    return fail(error.message || 'Diagnostic check failed', 500);
+    if (error instanceof AuthError) return fail(error.message, error.status);
+    return fail('Diagnostic check failed', 500);
   }
 }

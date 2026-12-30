@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { fail, ok } from '@/lib/server/http';
+import { checkRateLimit } from '@/lib/server/rateLimiter';
 import { adminDb } from '@/lib/server/firebaseAdminFirestore';
 
 export const runtime = 'nodejs';
@@ -8,6 +9,12 @@ const round2 = (value: number) => Math.round(value * 100) / 100;
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = (req.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim();
+    const rate = await checkRateLimit(`coupon:ad:${ip}`, 15, 60);
+    if (!rate.success) {
+      return fail('Too many coupon validation attempts. Please wait a minute.', 429);
+    }
+
     const body = await req.json().catch(() => ({}));
     const plan = String(body.plan || '').trim().toLowerCase();
     const promoCode = String(body.promoCode || '').trim().toUpperCase();

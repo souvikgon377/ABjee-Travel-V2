@@ -1,7 +1,8 @@
-import { createHmac } from 'crypto';
+import { createHmac, timingSafeEqual } from 'crypto';
 import { NextRequest } from 'next/server';
 import { invalidateUserProfileCache } from '@/lib/server/auth';
 import { fail, ok } from '@/lib/server/http';
+import { escapeHtml } from '@/lib/server/htmlEscape';
 import { adminDb } from '@/lib/server/firebaseAdminFirestore';
 import { subscriptionService } from '@/services/subscriptionService';
 import { userService } from '@/services/userService';
@@ -65,20 +66,17 @@ export async function POST(req: NextRequest) {
     const webhookSecret = getWebhookSecret();
     const expectedSignature = createHmac('sha256', webhookSecret).update(rawBody).digest('hex');
 
-    if (expectedSignature !== signature) {
+    const expectedBuf = Buffer.from(expectedSignature, 'utf8');
+    const providedBuf = Buffer.from(signature, 'utf8');
+    if (expectedBuf.length !== providedBuf.length || !timingSafeEqual(expectedBuf, providedBuf)) {
       console.error('[Razorpay Webhook] ERROR: Signature mismatch');
-      console.error('[Razorpay Webhook] Expected:', expectedSignature.substring(0, 16) + '...');
-      console.error('[Razorpay Webhook] Got:', signature.substring(0, 16) + '...');
       return fail('Invalid webhook signature', 400);
     }
 
     const payload = JSON.parse(rawBody || '{}') as Record<string, any>;
     const eventName = String(payload?.event || '').trim();
 
-    // Log parsed payload details
-    console.log('[Razorpay Webhook] Event name:', eventName);
-    console.log('[Razorpay Webhook] Payload ID:', payload?.id);
-    console.log('[Razorpay Webhook] Full payload:', JSON.stringify(payload, null, 2));
+    console.log('[Razorpay Webhook] Event received:', { eventName, id: payload?.id });
 
     if (!eventName) {
       console.error('[Razorpay Webhook] ERROR: Missing event name in payload');
@@ -146,8 +144,14 @@ export async function POST(req: NextRequest) {
       paymentId,
       paymentStatus,
       method: payload?.payload?.payment?.entity?.method,
-      email: payload?.payload?.payment?.entity?.email,
     });
+
+    const paidAmountPaise = Number(payload?.payload?.payment?.entity?.amount);
+    const expectedAmountPaise = Math.round(Number(paymentData.amount || 0) * 100);
+    if (Number.isFinite(paidAmountPaise) && expectedAmountPaise > 0 && paidAmountPaise !== expectedAmountPaise) {
+      console.error('[Razorpay Webhook] ERROR: Paid amount mismatch');
+      return fail('Payment amount mismatch', 400);
+    }
 
     if (paymentStatus !== 'captured' && paymentStatus !== 'authorized') {
       console.log('[Razorpay Webhook] Payment not captured/authorized. Status:', paymentStatus);
@@ -318,15 +322,15 @@ export async function POST(req: NextRequest) {
         const emailText = `Hello ${recipientName},\n\nThank you for subscribing to our ${planName} plan (${interval})!\n\nYour payment of ₹${finalAmount} has been successfully verified.\n\nSubscription Details:\n- Plan: ${planName}\n- Term: ${interval.toUpperCase()}\n- Start Date: ${startStr}\n- End Date: ${endStr}\n\nEnjoy planning your trips with ABjee Travel!\n\nRegards,\nABjee Travel Team`;
         const emailHtml = `<div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; padding: 20px; border-radius: 8px;">
           <h2 style="color: #10b981; margin-top: 0;">Subscription Activated</h2>
-          <p>Hello ${recipientName},</p>
-          <p>Thank you for subscribing to our <strong>${planName}</strong> plan (<strong>${interval.toUpperCase()}</strong>)! Your payment has been successfully verified.</p>
+          <p>Hello ${escapeHtml(recipientName)},</p>
+          <p>Thank you for subscribing to our <strong>${escapeHtml(planName)}</strong> plan (<strong>${escapeHtml(interval.toUpperCase())}</strong>)! Your payment has been successfully verified.</p>
           <div style="background-color: #f0fdf4; border-left: 4px solid #10b981; padding: 12px; margin: 16px 0; border-radius: 4px;">
             <strong>Subscription Details:</strong><br />
-            Plan: ${planName}<br />
-            Term: ${interval.toUpperCase()}<br />
-            Amount Paid: ₹${finalAmount}<br />
-            Start Date: ${startStr}<br />
-            End Date: ${endStr}
+            Plan: ${escapeHtml(planName)}<br />
+            Term: ${escapeHtml(interval.toUpperCase())}<br />
+            Amount Paid: ₹${escapeHtml(finalAmount)}<br />
+            Start Date: ${escapeHtml(startStr)}<br />
+            End Date: ${escapeHtml(endStr)}
           </div>
           <p>Enjoy planning your trips and exploring with ABjee Travel!</p>
           <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 20px 0;" />

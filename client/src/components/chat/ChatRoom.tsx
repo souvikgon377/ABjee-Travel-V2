@@ -3,6 +3,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { chatService, type MessageAttachment } from '../../lib/chatService';
 import { type ChatMessage, type ChatRoom as RoomType } from '../../lib/chatService';
 import { useAuth } from '../../contexts/AuthContext';
+import { authorizedFetch } from '../../lib/authFetch';
 import { uploadImageToR2, createImagePreview, revokeImagePreview } from '../../lib/r2Upload';
 import { uploadFileToR2, VoiceRecorder, compressImageFile, compressVideoFile, trimVideoFile, formatFileSize, formatDuration, getFileIcon } from '../../lib/r2FileUpload';
 import { Button } from '../ui/button';
@@ -920,7 +921,7 @@ const ChatRoom = () => {
         if (missingIds.length > 0) {
           try {
             // Use server API with Firebase Auth fallback for robust name resolution
-            const response = await fetch('/api/users/batch', {
+            const response = await authorizedFetch('/api/users/batch', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ ids: missingIds }),

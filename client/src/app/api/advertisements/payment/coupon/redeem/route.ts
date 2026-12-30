@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { authenticateRequest, AuthError } from '@/lib/server/auth';
 import { fail, ok } from '@/lib/server/http';
+import { escapeHtml } from '@/lib/server/htmlEscape';
 import { adminDb } from '@/lib/server/firebaseAdminFirestore';
 import { sendEmail } from '@/lib/server/mail';
 
@@ -131,13 +132,13 @@ export async function POST(req: NextRequest) {
       const emailText = `Hello ${recipientName},\n\nThank you for subscribing to our Advertisement ${plan.toUpperCase()} plan!\n\nYour subscription has been successfully processed using coupon: ${promoCode}.\n\nSubscription Details:\n- Plan: ${plan.toUpperCase()}\n- Start Date: ${startStr}\n- End Date: ${endStr}\n\nNote: Your subscription validity period will officially start when your advertisement registration is approved by the admin.\n\nRegards,\nABjee Travel Team`;
       const emailHtml = `<div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; padding: 20px; border-radius: 8px;">
         <h2 style="color: #10b981; margin-top: 0;">Subscription Confirmed</h2>
-        <p>Hello ${recipientName},</p>
-        <p>Thank you for subscribing to our Advertisement <strong>${plan.toUpperCase()}</strong> plan! Your subscription has been successfully processed using coupon: <strong>${promoCode}</strong>.</p>
+        <p>Hello ${escapeHtml(recipientName)},</p>
+        <p>Thank you for subscribing to our Advertisement <strong>${escapeHtml(plan.toUpperCase())}</strong> plan! Your subscription has been successfully processed using coupon: <strong>${escapeHtml(promoCode)}</strong>.</p>
         <div style="background-color: #f0fdf4; border-left: 4px solid #10b981; padding: 12px; margin: 16px 0; border-radius: 4px;">
           <strong>Subscription Details:</strong><br />
-          Plan: ${plan.toUpperCase()}<br />
-          Start Date: ${startStr}<br />
-          End Date: ${endStr}
+          Plan: ${escapeHtml(plan.toUpperCase())}<br />
+          Start Date: ${escapeHtml(startStr)}<br />
+          End Date: ${escapeHtml(endStr)}
         </div>
         <p style="font-size: 13px; color: #64748b;">Note: Your subscription validity period will officially start when your advertisement registration is approved by the admin.</p>
         <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 20px 0;" />

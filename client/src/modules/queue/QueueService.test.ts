@@ -1,25 +1,18 @@
-import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('@/lib/server/redis', () => ({
-  getRedis: () => null,
-}));
-
-vi.mock('./localQueue', () => ({
-  enqueueLocalJob: vi.fn(),
-  processOneLocalJob: vi.fn(async () => true),
-  getLocalQueueLength: vi.fn(async () => 1),
-}));
-
+import { describe, it, mock } from 'node:test';
+import assert from 'node:assert/strict';
 import { QueueService } from './QueueService';
-import { processOneLocalJob } from './localQueue';
 
 describe('QueueService.processNext', () => {
   it('returns true when a local queue job is processed', async () => {
-    const processor = vi.fn(async () => undefined);
+    const processor = mock.fn(async () => undefined);
+    const processOneLocalJobFn = mock.fn(async () => true);
 
-    const result = await QueueService.processNext(processor);
+    const result = await QueueService.processNext(processor, {
+      getRedisFn: () => null,
+      processOneLocalJobFn,
+    });
 
-    expect(result).toBe(true);
-    expect(processOneLocalJob).toHaveBeenCalledTimes(1);
+    assert.equal(result, true);
+    assert.equal(processOneLocalJobFn.mock.callCount(), 1);
   });
 });

@@ -189,7 +189,7 @@ export async function POST(req: NextRequest) {
     const orderRef = adminDb.collection('abjeeStoreOrders').doc();
     const now = new Date().toISOString();
 
-    const bypassPayment = process.env.BYPASS_PAYMENT === 'true';
+    const bypassPayment = process.env.NODE_ENV !== 'production' && process.env.BYPASS_PAYMENT === 'true';
 
     const baseOrderRecord = {
       orderId: orderRef.id,

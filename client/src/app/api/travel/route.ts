@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server';
 import { ok, fail } from '@/lib/server/http';
+import { authenticateRequest, AuthError, requireAdmin } from '@/lib/server/auth';
+import { checkAdminRateLimit, checkRateLimit } from '@/lib/server/rateLimiter';
 import { adminDb as db } from '@/lib/server/firebaseAdminFirestore';
 import { FieldPath } from 'firebase-admin/firestore';
 import { SearchService } from '@/modules/search/SearchService';
@@ -129,9 +131,15 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// POST: Create new travel entry
+// POST: Create new travel entry (authenticated users)
 export async function POST(req: NextRequest) {
   try {
+    const user = await authenticateRequest(req);
+    const rate = await checkRateLimit(`travel:create:${user.firebaseUid || user.id}`, 30, 60);
+    if (!rate.success) {
+      return fail('Too many requests. Please wait.', 429);
+    }
+
     if (!db) {
       return fail('Database not initialized', 500);
     }
@@ -178,6 +186,7 @@ export async function POST(req: NextRequest) {
       routeFlow: typeof routeFlow === 'string' ? routeFlow.trim() : '',
       routePoints: toRoutePoints(routePoints),
       generatedBy: generatedBy === 'gemini' ? 'gemini' : 'system',
+      createdBy: String(user.firebaseUid || user.id),
       
       // Search fields
       name_lower: normalize(placeVal),
@@ -197,14 +206,22 @@ export async function POST(req: NextRequest) {
       ...travelData,
     }, 201);
   } catch (error: any) {
+    if (error instanceof AuthError) return fail(error.message, error.status);
     console.error('POST /api/travel error:', error);
     return fail(error.message || 'Failed to create travel data', 500);
   }
 }
 
-// DELETE: Bulk delete all travel entries
+// DELETE: Bulk delete all travel entries (admin only)
 export async function DELETE(req: NextRequest) {
   try {
+    const user = await authenticateRequest(req);
+    requireAdmin(user);
+    const rate = await checkAdminRateLimit(String(user.id));
+    if (!rate.success) {
+      return fail('Too many requests. Please wait.', 429);
+    }
+
     if (!db) {
       return fail('Database not initialized', 500);
     }
@@ -251,6 +268,7 @@ export async function DELETE(req: NextRequest) {
       message: deletedCount === 0 ? 'No itineraries found to delete.' : 'All itineraries deleted successfully.',
     }, 200);
   } catch (error: any) {
+    if (error instanceof AuthError) return fail(error.message, error.status);
     console.error('DELETE /api/travel error:', error);
     return fail(error.message || 'Failed to delete itineraries', 500);
   }
